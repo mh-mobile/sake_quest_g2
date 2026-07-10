@@ -131,27 +131,12 @@ const DIFF_ITEMS: Array<{ label: string; diff: number | null }> = [
 
 async function showDifficulty(cat: string): Promise<void> {
   pendingCat = cat
-  const title = new TextContainerProperty({
-    xPosition: 0, yPosition: 0, width: 576, height: 44,
-    borderWidth: 0, borderColor: 0, paddingLength: 6,
-    containerID: 1, containerName: 'title',
-    content: CATS[cat].name + ' — 難易度を選ぼう',
-    isEventCapture: 0,
-  })
-  const list = new ListContainerProperty({
-    xPosition: 0, yPosition: 44, width: 576, height: 244,
-    borderWidth: 0, borderColor: 0, paddingLength: 2,
-    containerID: 2, containerName: 'diffs',
-    isEventCapture: 1,
-    itemContainer: new ListItemContainerProperty({
-      itemCount: DIFF_ITEMS.length,
-      itemWidth: 0,
-      isItemSelectBorderEn: 1,
-      itemName: DIFF_ITEMS.map(d => d.label),
-    }),
-  })
   screen = 'difficulty'
-  await rebuild({ containerTotalNum: 2, textObject: [title], listObject: [list] })
+  await listScreen(
+    CATS[cat].name + ' — 難易度を選ぼう',
+    [...DIFF_ITEMS.map(d => d.label), '← ホームへ'],
+    'diffs',
+  )
 }
 
 /* ---------- 汎用: タイトル+リスト画面 ---------- */
@@ -440,9 +425,8 @@ async function handleListSelect(idx: number): Promise<void> {
 }
 
 async function handleDifficultySelect(index: number): Promise<void> {
-  if (!pendingCat) { await showHome(); return }
-  const item = DIFF_ITEMS[index] ?? DIFF_ITEMS[DIFF_ITEMS.length - 1]
-  await startGenre(pendingCat, item.diff)
+  if (!pendingCat || index >= DIFF_ITEMS.length) { await showHome(); return }
+  await startGenre(pendingCat, DIFF_ITEMS[index].diff)
 }
 
 async function handleTap(): Promise<void> {
@@ -467,6 +451,34 @@ async function handleTap(): Promise<void> {
     zukanPage++
     await showZukanCards()
     return
+  }
+}
+
+/* ダブルタップ = ひとつ戻る(ホームでは終了ダイアログ)。
+   誤ってカテゴリやクイズに入ってもすぐ抜けられる */
+async function goBack(): Promise<void> {
+  switch (screen) {
+    case 'difficulty':
+      await showHome(); break
+    case 'quiz':
+    case 'answer': {
+      const wasDaily = session?.isDaily
+      session = null // セッション中断(回答済み分のXPは保持)
+      if (!wasDaily && pendingCat) await showDifficulty(pendingCat)
+      else await showHome()
+      break
+    }
+    case 'result':
+    case 'status':
+    case 'learnCats':
+    case 'glossGroups':
+    case 'zukanCats':
+      await showHome(); break
+    case 'lesson':      await showLearnCats(); break
+    case 'glossDef':    await showGlossTerms(); break
+    case 'glossTerms':  await showGlossGroups(); break
+    case 'zukanCards':  await showZukanCats(); break
+    default: break
   }
 }
 
@@ -524,8 +536,14 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
     if (event.sysEvent) {
       const type = event.sysEvent.eventType ?? 0
       if (type === 3) {
-        // ダブルタップ → システム終了ダイアログ(キャンセル可能なので後始末はしない)
-        void bridge.shutDownPageContainer(1)
+        // ダブルタップ: ホームでは終了ダイアログ、それ以外は「ひとつ戻る」
+        if (screen === 'home') {
+          void bridge.shutDownPageContainer(1) // キャンセル可能なので後始末はしない
+          return
+        }
+        if (rendering) return
+        rendering = true
+        try { await goBack() } finally { rendering = false }
         return
       }
       if (type === 0) {
