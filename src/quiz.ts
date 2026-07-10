@@ -42,8 +42,11 @@ export function dailyQuestions(dateStr: string): Question[] {
   return seededShuffle(QUESTIONS, rnd).slice(0, DAILY_SIZE)
 }
 
-export function genreQuestions(cat: string): Question[] {
-  return shuffle(QUESTIONS.filter(q => q.cat === cat)).slice(0, SESSION_SIZE)
+/* ジャンル別クイズ(Web版と同様、難易度を選んで出題)。
+   diff = 1〜4 でその難易度のみ、null で全難易度ミックス */
+export function genreQuestions(cat: string, diff: number | null): Question[] {
+  const pool = QUESTIONS.filter(q => q.cat === cat && (diff == null || q.d === diff))
+  return shuffle(pool).slice(0, SESSION_SIZE)
 }
 
 /* 選択肢をシャッフルして正解インデックスを返す */

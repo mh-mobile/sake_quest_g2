@@ -29,9 +29,10 @@ const bridge = await waitForEvenAppBridge()
 const state: SaveState = await loadState(bridge)
 
 /* ---------- セッション ---------- */
-type Screen = 'home' | 'quiz' | 'answer' | 'result' | 'status'
+type Screen = 'home' | 'difficulty' | 'quiz' | 'answer' | 'result' | 'status'
 let screen: Screen = 'home'
 let rendering = false // ブリッジ呼び出しを直列化(描画中の入力は無視)
+let pendingCat: string | null = null // 難易度選択中のジャンル
 
 interface Session {
   questions: Question[]
@@ -101,6 +102,40 @@ function homeContainers() {
 async function showHome(): Promise<void> {
   screen = 'home'
   await rebuild(homeContainers())
+}
+
+/* ---------- 画面: 難易度選択(Web版と同様) ---------- */
+const DIFF_ITEMS: Array<{ label: string; diff: number | null }> = [
+  { label: '初級 ★', diff: 1 },
+  { label: '中級 ★★', diff: 2 },
+  { label: '上級 ★★★', diff: 3 },
+  { label: '達人 ★★★★', diff: 4 },
+  { label: 'おまかせミックス', diff: null },
+]
+
+async function showDifficulty(cat: string): Promise<void> {
+  pendingCat = cat
+  const title = new TextContainerProperty({
+    xPosition: 0, yPosition: 0, width: 576, height: 44,
+    borderWidth: 0, borderColor: 0, paddingLength: 6,
+    containerID: 1, containerName: 'title',
+    content: CATS[cat].name + ' — 難易度を選ぼう',
+    isEventCapture: 0,
+  })
+  const list = new ListContainerProperty({
+    xPosition: 0, yPosition: 44, width: 576, height: 244,
+    borderWidth: 0, borderColor: 0, paddingLength: 2,
+    containerID: 2, containerName: 'diffs',
+    isEventCapture: 1,
+    itemContainer: new ListItemContainerProperty({
+      itemCount: DIFF_ITEMS.length,
+      itemWidth: 0,
+      isItemSelectBorderEn: 1,
+      itemName: DIFF_ITEMS.map(d => d.label),
+    }),
+  })
+  screen = 'difficulty'
+  await rebuild({ containerTotalNum: 2, textObject: [title], listObject: [list] })
 }
 
 /* ---------- 画面: 出題 ---------- */
@@ -218,9 +253,9 @@ async function startDaily(): Promise<void> {
   await showQuestion()
 }
 
-async function startGenre(cat: string): Promise<void> {
+async function startGenre(cat: string, diff: number | null): Promise<void> {
   session = {
-    questions: genreQuestions(cat),
+    questions: genreQuestions(cat, diff),
     cur: 0, ok: 0, xpGain: 0, isDaily: false, correctIndex: 0,
   }
   await showQuestion()
@@ -229,8 +264,14 @@ async function startGenre(cat: string): Promise<void> {
 /* ---------- 入力処理 ---------- */
 async function handleHomeSelect(index: number): Promise<void> {
   if (index === 0) { await startDaily(); return }
-  if (index >= 1 && index <= CAT_KEYS.length) { await startGenre(CAT_KEYS[index - 1]); return }
+  if (index >= 1 && index <= CAT_KEYS.length) { await showDifficulty(CAT_KEYS[index - 1]); return }
   await showStatus()
+}
+
+async function handleDifficultySelect(index: number): Promise<void> {
+  if (!pendingCat) { await showHome(); return }
+  const item = DIFF_ITEMS[index] ?? DIFF_ITEMS[DIFF_ITEMS.length - 1]
+  await startGenre(pendingCat, item.diff)
 }
 
 async function handleTap(): Promise<void> {
@@ -254,6 +295,7 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
       try {
         const idx = event.listEvent.currentSelectItemIndex ?? 0
         if (screen === 'home') await handleHomeSelect(idx)
+        else if (screen === 'difficulty') await handleDifficultySelect(idx)
         else if (screen === 'quiz') await showAnswer(idx)
       } finally { rendering = false }
       return
