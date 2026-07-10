@@ -23,7 +23,7 @@ import { dailyQuestions, genreQuestions, shuffledChoices, qid, DAILY_SIZE } from
 import { LESSONS } from './lessons'
 import { GLOSSARY } from './glossary'
 import {
-  loadState, saveState, flushSave, completeDaily, currentStreak,
+  loadState, saveState, flushSave, defaultState, completeDaily, currentStreak,
   levelFromXp, titleForLevel, todayStr, type SaveState,
 } from './state'
 
@@ -36,6 +36,7 @@ type Screen =
   | 'learnCats' | 'lesson'
   | 'glossGroups' | 'glossTerms' | 'glossDef'
   | 'zukanCats' | 'zukanCards'
+  | 'resetConfirm' | 'resetDone'
 let screen: Screen = 'home'
 let rendering = false // ブリッジ呼び出しを直列化(描画中の入力は無視)
 let pendingCat: string | null = null // 難易度選択中のジャンル
@@ -374,9 +375,29 @@ async function showStatus(): Promise<void> {
     '連続日数    🔥' + currentStreak(state) + ' (最高 ' + state.bestStreak + ')\n' +
     '通算正解    ' + state.totalOk + '/' + total + ' (' + acc + '%)\n' +
     '制覇        ' + Object.keys(state.seen).length + '/' + QUESTIONS.length + '問\n' +
-    '\n▶ タップでホームへ'
+    '\n▶ タップでホームへ  /  スワイプで進捗リセット'
   screen = 'status'
   await rebuild({ containerTotalNum: 1, textObject: [fullText(content)] })
+}
+
+/* ---------- 画面: 進捗リセット(確認) ---------- */
+async function showResetConfirm(): Promise<void> {
+  screen = 'resetConfirm'
+  await listScreen(
+    '⚠ 進捗をリセット(元に戻せません)',
+    ['← やめる(戻る)', 'すべて消す'],
+    'reset',
+  )
+}
+
+async function showResetDone(): Promise<void> {
+  screen = 'resetDone'
+  await rebuild({ containerTotalNum: 1, textObject: [fullText(
+    '✓ 進捗をリセットしました\n' +
+    '────────────\n' +
+    'レベル・XP・図鑑・連続日数をすべて初期化しました。\n\n' +
+    '▶ タップでホームへ',
+  )] })
 }
 
 /* ---------- セッション開始 ---------- */
@@ -440,6 +461,18 @@ async function handleListSelect(idx: number): Promise<void> {
     await showZukanCards()
     return
   }
+  if (screen === 'resetConfirm') {
+    if (idx === 1) {
+      // すべて消す: 状態を初期化して即時保存
+      Object.assign(state, defaultState())
+      saveState(bridge, state)
+      await flushSave(bridge)
+      await showResetDone()
+    } else {
+      await showStatus() // やめる
+    }
+    return
+  }
 }
 
 async function handleDifficultySelect(index: number): Promise<void> {
@@ -454,7 +487,7 @@ async function handleTap(): Promise<void> {
     else await showQuestion()
     return
   }
-  if (screen === 'result' || screen === 'status') { await showHome(); return }
+  if (screen === 'result' || screen === 'status' || screen === 'resetDone') { await showHome(); return }
 
   if (screen === 'lesson') {
     const pages = LESSONS[learnCat] ?? []
@@ -488,10 +521,12 @@ async function goBack(): Promise<void> {
     }
     case 'result':
     case 'status':
+    case 'resetDone':
     case 'learnCats':
     case 'glossGroups':
     case 'zukanCats':
       await showHome(); break
+    case 'resetConfirm': await showStatus(); break
     case 'lesson':      await showLearnCats(); break
     case 'glossDef':    await showGlossTerms(); break
     case 'glossTerms':  await showGlossGroups(); break
@@ -503,6 +538,7 @@ async function goBack(): Promise<void> {
 /* スワイプ(テキスト画面のページ送り/戻し): 1=上スワイプ(前へ), 2=下スワイプ(次へ) */
 async function handleSwipe(dir: number): Promise<void> {
   const delta = dir === 1 ? -1 : 1
+  if (screen === 'status') { await showResetConfirm(); return }
   if (screen === 'lesson') {
     const pages = LESSONS[learnCat] ?? []
     const next = lessonPage + delta
