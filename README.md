@@ -29,8 +29,12 @@ npx evenhub-simulator http://localhost:5173   # シミュレーターで確認
 実機で試す（スマホのEven Hubアプリと同一Wi-Fi）:
 
 ```bash
-npx evenhub qr --url http://<あなたのIP>:5173
+# 開発サーバーはLANにバインド済み(vite.config.ts の host: true)
+ipconfig getifaddr en0                        # MacのLAN IPを確認
+npx evenhub qr --url http://<そのIP>:5173     # QRをEven Hubアプリでスキャン
 ```
+
+つながらないときは: スマホとMacが同一Wi-Fiか、macOSのファイアウォールがnodeの受信を許可しているか、URLがlocalhostでなくLAN IPになっているかを確認してください。
 
 ## 構成
 
