@@ -20,6 +20,8 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import { CATS, DIFF_NAMES, DIFF_XP, QUESTIONS, type Question } from './questions'
 import { dailyQuestions, genreQuestions, shuffledChoices, qid, DAILY_SIZE } from './quiz'
+import { LESSONS } from './lessons'
+import { GLOSSARY } from './glossary'
 import {
   loadState, saveState, flushSave, completeDaily, currentStreak,
   levelFromXp, todayStr, type SaveState,
@@ -29,10 +31,24 @@ const bridge = await waitForEvenAppBridge()
 const state: SaveState = await loadState(bridge)
 
 /* ---------- セッション ---------- */
-type Screen = 'home' | 'difficulty' | 'quiz' | 'answer' | 'result' | 'status'
+type Screen =
+  | 'home' | 'difficulty' | 'quiz' | 'answer' | 'result' | 'status'
+  | 'learnCats' | 'lesson'
+  | 'glossGroups' | 'glossTerms' | 'glossDef'
+  | 'zukanCats' | 'zukanCards'
 let screen: Screen = 'home'
 let rendering = false // ブリッジ呼び出しを直列化(描画中の入力は無視)
 let pendingCat: string | null = null // 難易度選択中のジャンル
+
+/* まなぶ/用語集/図鑑 のナビゲーション状態 */
+let learnCat = ''
+let lessonPage = 0
+const GLOSS_GROUPS = [...new Set(GLOSSARY.map(e => e.g))]
+let glossGroup = ''
+let glossTermIdx = 0 // GLOSSARY全体でのインデックス
+let zukanCat = ''
+let zukanPage = 0
+let zukanList: Question[] = []
 
 interface Session {
   questions: Question[]
@@ -72,7 +88,7 @@ function homeItems(): string[] {
     ? '今日のいち杯 [済] 🔥' + streak
     : '今日のいち杯 (' + DAILY_SIZE + '問) 🔥' + streak
   const genres = CAT_KEYS.map(k => CATS[k].icon + ' ' + CATS[k].name)
-  return [daily, ...genres, '■ ステータス']
+  return [daily, ...genres, 'まなぶ (きほんノート)', '用語集', '図鑑', '■ ステータス']
 }
 
 function homeContainers() {
@@ -136,6 +152,120 @@ async function showDifficulty(cat: string): Promise<void> {
   })
   screen = 'difficulty'
   await rebuild({ containerTotalNum: 2, textObject: [title], listObject: [list] })
+}
+
+/* ---------- 汎用: タイトル+リスト画面 ---------- */
+async function listScreen(titleText: string, items: string[], listName: string): Promise<void> {
+  const title = new TextContainerProperty({
+    xPosition: 0, yPosition: 0, width: 576, height: 44,
+    borderWidth: 0, borderColor: 0, paddingLength: 6,
+    containerID: 1, containerName: 'title',
+    content: titleText, isEventCapture: 0,
+  })
+  const list = new ListContainerProperty({
+    xPosition: 0, yPosition: 44, width: 576, height: 244,
+    borderWidth: 0, borderColor: 0, paddingLength: 2,
+    containerID: 2, containerName: listName,
+    isEventCapture: 1,
+    itemContainer: new ListItemContainerProperty({
+      itemCount: items.length,
+      itemWidth: 0,
+      isItemSelectBorderEn: 1,
+      itemName: items.map(t => t.slice(0, 64)),
+    }),
+  })
+  await rebuild({ containerTotalNum: 2, textObject: [title], listObject: [list] })
+}
+
+/* ---------- 画面: まなぶ(きほんノート) ---------- */
+async function showLearnCats(): Promise<void> {
+  screen = 'learnCats'
+  const items = CAT_KEYS.map(k => CATS[k].name + 'のきほん (' + (LESSONS[k]?.length ?? 0) + 'ページ)')
+  await listScreen('まなぶ — きほんノート', [...items, '← ホームへ'], 'learncats')
+}
+
+async function showLesson(): Promise<void> {
+  const pages = LESSONS[learnCat] ?? []
+  const p = pages[lessonPage]
+  if (!p) { await showLearnCats(); return }
+  const isLast = lessonPage >= pages.length - 1
+  const content =
+    CATS[learnCat].name + 'のきほん ' + (lessonPage + 1) + '/' + pages.length + '\n' +
+    '────────────\n' +
+    (lessonPage + 1) + '. ' + p.t + '\n' +
+    p.b + '\n\n' +
+    (isLast ? '▶ タップで一覧へ (スワイプで前ページ)' : '▶ タップで次ページ')
+  screen = 'lesson'
+  await rebuild({ containerTotalNum: 1, textObject: [fullText(content)] })
+}
+
+/* ---------- 画面: 用語集 ---------- */
+async function showGlossGroups(): Promise<void> {
+  screen = 'glossGroups'
+  const items = GLOSS_GROUPS.map(g => g + ' (' + GLOSSARY.filter(e => e.g === g).length + '語)')
+  await listScreen('用語集 (全' + GLOSSARY.length + '語)', [...items, '← ホームへ'], 'glossgroups')
+}
+
+async function showGlossTerms(): Promise<void> {
+  screen = 'glossTerms'
+  const terms = GLOSSARY.filter(e => e.g === glossGroup).map(e => e.t)
+  await listScreen('用語集 — ' + glossGroup, [...terms, '← もどる'], 'glossterms')
+}
+
+async function showGlossDef(): Promise<void> {
+  const e = GLOSSARY[glossTermIdx]
+  if (!e) { await showGlossTerms(); return }
+  const group = GLOSSARY.filter(x => x.g === e.g)
+  const pos = group.indexOf(e)
+  const content =
+    e.g + ' ' + (pos + 1) + '/' + group.length + '\n' +
+    '■ ' + e.t + '\n' +
+    '────────────\n' +
+    e.def + '\n\n' +
+    '▶ タップで一覧へ (スワイプで前後の用語)'
+  screen = 'glossDef'
+  await rebuild({ containerTotalNum: 1, textObject: [fullText(content)] })
+}
+
+/* ---------- 画面: 図鑑 ---------- */
+function zukanCollected(cat: string): Question[] {
+  return QUESTIONS.filter(q => q.cat === cat && state.seen[qid(q)])
+}
+
+async function showZukanCats(): Promise<void> {
+  screen = 'zukanCats'
+  const items = CAT_KEYS.map(k => {
+    const total = QUESTIONS.filter(q => q.cat === k).length
+    return CATS[k].name + '  ' + zukanCollected(k).length + '/' + total
+  })
+  const got = Object.keys(state.seen).length
+  await listScreen('図鑑 (' + got + '/' + QUESTIONS.length + ')', [...items, '← ホームへ'], 'zukancats')
+}
+
+async function showZukanCards(): Promise<void> {
+  const q = zukanList[zukanPage]
+  if (!q) {
+    // 未収集: 案内だけ表示
+    const content =
+      CATS[zukanCat].name + 'の図鑑\n' +
+      '────────────\n' +
+      'まだカードがありません。\nクイズで正解すると知識カードが集まります。\n\n' +
+      '▶ タップで一覧へ'
+    screen = 'zukanCards'
+    await rebuild({ containerTotalNum: 1, textObject: [fullText(content)] })
+    return
+  }
+  const isLast = zukanPage >= zukanList.length - 1
+  const content =
+    CATS[zukanCat].name + 'の図鑑 ' + (zukanPage + 1) + '/' + zukanList.length +
+    '  [' + DIFF_NAMES[q.d] + ']\n' +
+    'Q. ' + q.q + '\n' +
+    'A. ' + q.c[0] + '\n' +
+    '────────────\n' +
+    q.exp + '\n\n' +
+    (isLast ? '▶ タップで一覧へ (スワイプで前カード)' : '▶ タップで次のカード')
+  screen = 'zukanCards'
+  await rebuild({ containerTotalNum: 1, textObject: [fullText(content)] })
 }
 
 /* ---------- 画面: 出題 ---------- */
@@ -267,7 +397,46 @@ async function startGenre(cat: string, diff: number | null): Promise<void> {
 async function handleHomeSelect(index: number): Promise<void> {
   if (index === 0) { await startDaily(); return }
   if (index >= 1 && index <= CAT_KEYS.length) { await showDifficulty(CAT_KEYS[index - 1]); return }
+  const rest = index - CAT_KEYS.length - 1 // 0=まなぶ, 1=用語集, 2=図鑑, 3=ステータス
+  if (rest === 0) { await showLearnCats(); return }
+  if (rest === 1) { await showGlossGroups(); return }
+  if (rest === 2) { await showZukanCats(); return }
   await showStatus()
+}
+
+async function handleListSelect(idx: number): Promise<void> {
+  if (screen === 'home') { await handleHomeSelect(idx); return }
+  if (screen === 'difficulty') { await handleDifficultySelect(idx); return }
+  if (screen === 'quiz') { await showAnswer(idx); return }
+
+  if (screen === 'learnCats') {
+    if (idx >= CAT_KEYS.length) { await showHome(); return }
+    learnCat = CAT_KEYS[idx]
+    lessonPage = 0
+    await showLesson()
+    return
+  }
+  if (screen === 'glossGroups') {
+    if (idx >= GLOSS_GROUPS.length) { await showHome(); return }
+    glossGroup = GLOSS_GROUPS[idx]
+    await showGlossTerms()
+    return
+  }
+  if (screen === 'glossTerms') {
+    const terms = GLOSSARY.filter(e => e.g === glossGroup)
+    if (idx >= terms.length) { await showGlossGroups(); return }
+    glossTermIdx = GLOSSARY.indexOf(terms[idx])
+    await showGlossDef()
+    return
+  }
+  if (screen === 'zukanCats') {
+    if (idx >= CAT_KEYS.length) { await showHome(); return }
+    zukanCat = CAT_KEYS[idx]
+    zukanList = zukanCollected(zukanCat)
+    zukanPage = 0
+    await showZukanCards()
+    return
+  }
 }
 
 async function handleDifficultySelect(index: number): Promise<void> {
@@ -283,8 +452,50 @@ async function handleTap(): Promise<void> {
     else await showQuestion()
     return
   }
-  if (screen === 'result' || screen === 'status') {
-    await showHome()
+  if (screen === 'result' || screen === 'status') { await showHome(); return }
+
+  if (screen === 'lesson') {
+    const pages = LESSONS[learnCat] ?? []
+    if (lessonPage >= pages.length - 1) { await showLearnCats(); return }
+    lessonPage++
+    await showLesson()
+    return
+  }
+  if (screen === 'glossDef') { await showGlossTerms(); return }
+  if (screen === 'zukanCards') {
+    if (zukanPage >= zukanList.length - 1) { await showZukanCats(); return }
+    zukanPage++
+    await showZukanCards()
+    return
+  }
+}
+
+/* スワイプ(テキスト画面のページ送り/戻し): 1=上スワイプ(前へ), 2=下スワイプ(次へ) */
+async function handleSwipe(dir: number): Promise<void> {
+  const delta = dir === 1 ? -1 : 1
+  if (screen === 'lesson') {
+    const pages = LESSONS[learnCat] ?? []
+    const next = lessonPage + delta
+    if (next < 0 || next >= pages.length) return
+    lessonPage = next
+    await showLesson()
+    return
+  }
+  if (screen === 'glossDef') {
+    const terms = GLOSSARY.filter(e => e.g === glossGroup)
+    const pos = terms.findIndex(e => GLOSSARY.indexOf(e) === glossTermIdx)
+    const next = pos + delta
+    if (next < 0 || next >= terms.length) return
+    glossTermIdx = GLOSSARY.indexOf(terms[next])
+    await showGlossDef()
+    return
+  }
+  if (screen === 'zukanCards') {
+    const next = zukanPage + delta
+    if (next < 0 || next >= zukanList.length) return
+    zukanPage = next
+    await showZukanCards()
+    return
   }
 }
 
@@ -295,10 +506,17 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
       if (rendering) return
       rendering = true
       try {
-        const idx = event.listEvent.currentSelectItemIndex ?? 0
-        if (screen === 'home') await handleHomeSelect(idx)
-        else if (screen === 'difficulty') await handleDifficultySelect(idx)
-        else if (screen === 'quiz') await showAnswer(idx)
+        await handleListSelect(event.listEvent.currentSelectItemIndex ?? 0)
+      } finally { rendering = false }
+      return
+    }
+
+    // テキスト画面でのスワイプ(ページ送り/戻し)
+    if (event.textEvent) {
+      if (rendering) return
+      rendering = true
+      try {
+        await handleSwipe(event.textEvent.eventType ?? 0)
       } finally { rendering = false }
       return
     }
