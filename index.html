@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>酒クエスト G2</title>
+    <style>
+      /* スマホ側(Even Hub WebView)の表示。Evenのデザイントークンに合わせる */
+      :root {
+        --color-text: #232323;
+        --color-text-dim: #7b7b7b;
+        --color-bg: #ffffff;
+        --color-surface: #eeeeee;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --color-text: #ffffff;
+          --color-text-dim: #8a8a8a;
+          --color-bg: #111111;
+          --color-surface: #1a1a1a;
+        }
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body {
+        font-family: "FK Grotesk Neue", "Source Han Sans", "Hiragino Sans", sans-serif;
+        background: var(--color-bg); color: var(--color-text);
+        padding: 20px; letter-spacing: -0.01em;
+      }
+      h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 24px 0 8px; }
+      p { font-size: 16px; color: var(--color-text-dim); line-height: 1.6; }
+      .card {
+        background: var(--color-surface); border-radius: 12px;
+        padding: 16px; margin-top: 24px; font-size: 13px; color: var(--color-text-dim);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>🍺 酒クエスト G2</h1>
+    <p>お酒の知識クイズをグラスで。操作はグラスのタッチパッドで行います。</p>
+    <div class="card">
+      スワイプ: 選択を移動 ・ タップ: 決定 / 次へ ・ ダブルタップ: 終了<br />
+      デイリー5問と7ジャンルのクイズ、XP・連続日数の記録に対応しています。
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
