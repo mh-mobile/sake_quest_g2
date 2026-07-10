@@ -88,3 +88,20 @@ export function levelFromXp(xp: number): number {
   while (lv < 99 && xp >= 80 * lv * (lv + 1) / 2) lv++
   return lv
 }
+
+/* レベルごとの称号(Web版と同じ) */
+const TITLES = [
+  'ほろ酔い見習い',     // Lv1
+  '居酒屋ルーキー',     // Lv2
+  '宅飲みの達人',       // Lv3
+  'バーの常連',         // Lv4
+  '利き酒師見習い',     // Lv5
+  'テイスティング名人', // Lv6
+  '醸造通',             // Lv7
+  '酒博士',             // Lv8
+  'マスターソムリエ',   // Lv9
+  '伝説の酒仙',         // Lv10+
+]
+export function titleForLevel(lv: number): string {
+  return TITLES[Math.min(lv, TITLES.length) - 1]
+}

@@ -24,7 +24,7 @@ import { LESSONS } from './lessons'
 import { GLOSSARY } from './glossary'
 import {
   loadState, saveState, flushSave, completeDaily, currentStreak,
-  levelFromXp, todayStr, type SaveState,
+  levelFromXp, titleForLevel, todayStr, type SaveState,
 } from './state'
 
 const bridge = await waitForEvenAppBridge()
@@ -106,7 +106,7 @@ function homeContainers() {
     xPosition: 0, yPosition: 0, width: 576, height: 44,
     borderWidth: 0, borderColor: 0, paddingLength: 6,
     containerID: 1, containerName: 'title',
-    content: '酒クエスト  Lv.' + levelFromXp(state.xp) + '  XP ' + state.xp,
+    content: '酒クエスト  Lv.' + levelFromXp(state.xp) + ' ' + titleForLevel(levelFromXp(state.xp)) + '  XP ' + state.xp,
     isEventCapture: 0,
   })
   const items = homeItems()
@@ -341,11 +341,18 @@ async function showResult(): Promise<void> {
     session.ok >= total * 0.7 ? '● お見事!' :
     session.ok >= total * 0.4 ? '◐ まずまず!' : '△ これから!'
 
+  // セッション前後のレベルを比較(獲得XPを引けば開始時のXP)
+  const afterLv = levelFromXp(state.xp)
+  const beforeLv = levelFromXp(state.xp - session.xpGain)
+  const levelUpLine = afterLv > beforeLv
+    ? '🎉 レベルアップ! Lv.' + beforeLv + ' → Lv.' + afterLv + '\n称号:' + titleForLevel(afterLv) + '\n'
+    : 'Lv.' + afterLv + ' ' + titleForLevel(afterLv) + '  (XP ' + state.xp + ')\n'
+
   const content =
     heroMsg + '\n' +
     '正解 ' + session.ok + '/' + total + '   +' + session.xpGain + 'XP\n' +
     '────────────\n' +
-    'Lv.' + levelFromXp(state.xp) + '  (XP ' + state.xp + ')\n' +
+    levelUpLine +
     (session.isDaily ? '🔥 ' + streak + '日連続達成中!\n' : '') +
     '\n▶ タップでホームへ'
 
@@ -362,6 +369,7 @@ async function showStatus(): Promise<void> {
     '■ ステータス\n' +
     '────────────\n' +
     'レベル      Lv.' + levelFromXp(state.xp) + '\n' +
+    '称号        ' + titleForLevel(levelFromXp(state.xp)) + '\n' +
     'XP          ' + state.xp + '\n' +
     '連続日数    🔥' + currentStreak(state) + ' (最高 ' + state.bestStreak + ')\n' +
     '通算正解    ' + state.totalOk + '/' + total + ' (' + acc + '%)\n' +

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" shape-rendering="crispEdges">
+  <!-- 24x24ネイティブ設計のビールジョッキ・シルエット(白=点灯) -->
+  <g fill="#ffffff">
+    <!-- 泡(なめらかな山) -->
+    <path d="M4 6 q0 -3 3 -3 q1 -2 3 -2 q2 0 3 2 q3 0 3 3 z"/>
+    <!-- ジョッキ本体 -->
+    <rect x="4" y="6" width="12" height="14" rx="1.5"/>
+  </g>
+  <!-- 取っ手(白いループ) -->
+  <path d="M16 8 h2 a4 4 0 0 1 4 4 v0 a4 4 0 0 1 -4 4 h-2 v-2.5 h1.5 a1.5 1.5 0 0 0 1.5 -1.5 a1.5 1.5 0 0 0 -1.5 -1.5 H16 z" fill="#ffffff"/>
+</svg>
