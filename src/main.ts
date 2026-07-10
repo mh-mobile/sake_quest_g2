@@ -18,8 +18,8 @@ import {
   CreateStartUpPageContainer,
   RebuildPageContainer,
 } from '@evenrealities/even_hub_sdk'
-import { CATS, DIFF_NAMES, DIFF_XP, type Question } from './questions'
-import { dailyQuestions, genreQuestions, shuffledChoices, DAILY_SIZE } from './quiz'
+import { CATS, DIFF_NAMES, DIFF_XP, QUESTIONS, type Question } from './questions'
+import { dailyQuestions, genreQuestions, shuffledChoices, qid, DAILY_SIZE } from './quiz'
 import {
   loadState, saveState, flushSave, completeDaily, currentStreak,
   levelFromXp, todayStr, type SaveState,
@@ -184,6 +184,7 @@ async function showAnswer(selected: number): Promise<void> {
     state.totalOk++
     session.xpGain += DIFF_XP[q.d]
     state.xp += DIFF_XP[q.d]
+    state.seen[qid(q)] = true // 正解済みとして記録(未正解の問題を優先出題するため)
   } else {
     state.totalNg++
   }
@@ -239,6 +240,7 @@ async function showStatus(): Promise<void> {
     'XP          ' + state.xp + '\n' +
     '連続日数    🔥' + currentStreak(state) + ' (最高 ' + state.bestStreak + ')\n' +
     '通算正解    ' + state.totalOk + '/' + total + ' (' + acc + '%)\n' +
+    '制覇        ' + Object.keys(state.seen).length + '/' + QUESTIONS.length + '問\n' +
     '\n▶ タップでホームへ'
   screen = 'status'
   await rebuild({ containerTotalNum: 1, textObject: [fullText(content)] })
@@ -255,7 +257,7 @@ async function startDaily(): Promise<void> {
 
 async function startGenre(cat: string, diff: number | null): Promise<void> {
   session = {
-    questions: genreQuestions(cat, diff),
+    questions: genreQuestions(cat, diff, state.seen),
     cur: 0, ok: 0, xpGain: 0, isDaily: false, correctIndex: 0,
   }
   await showQuestion()

@@ -9,6 +9,7 @@ export interface SaveState {
   bestStreak: number
   lastDailyDate: string | null
   dailyDoneDate: string | null
+  seen: Record<string, true> // 正解済みの問題ID(Web版の図鑑と同じ基準)。未正解を優先出題する
 }
 
 export function defaultState(): SaveState {
@@ -20,6 +21,7 @@ export function defaultState(): SaveState {
     bestStreak: 0,
     lastDailyDate: null,
     dailyDoneDate: null,
+    seen: {},
   }
 }
 

@@ -34,7 +34,20 @@ function seededShuffle<T>(arr: T[], rnd: () => number): T[] {
 }
 
 export const DAILY_SIZE = 5
-export const SESSION_SIZE = 5 // グラスでは1セッション短め
+export const SESSION_SIZE = 10 // Web版と同じ
+
+/* 問題ID(Web版と同じ「カテゴリ+カテゴリ内の並び順」。データ末尾追加ならIDは安定) */
+const QID = new Map<Question, string>()
+{
+  const counters: Record<string, number> = {}
+  for (const q of QUESTIONS) {
+    counters[q.cat] = (counters[q.cat] || 0) + 1
+    QID.set(q, q.cat + counters[q.cat])
+  }
+}
+export function qid(q: Question): string {
+  return QID.get(q) ?? q.cat + '?'
+}
 
 /* Webアプリと同じシード("sake-daily-" + 日付)なので同じ日のデイリーは同じ問題 */
 export function dailyQuestions(dateStr: string): Question[] {
@@ -43,10 +56,13 @@ export function dailyQuestions(dateStr: string): Question[] {
 }
 
 /* ジャンル別クイズ(Web版と同様、難易度を選んで出題)。
-   diff = 1〜4 でその難易度のみ、null で全難易度ミックス */
-export function genreQuestions(cat: string, diff: number | null): Question[] {
+   diff = 1〜4 でその難易度のみ、null で全難易度ミックス。
+   Web版と同じく「まだ正解していない問題」を優先して選ぶ */
+export function genreQuestions(cat: string, diff: number | null, seen: Record<string, true>): Question[] {
   const pool = QUESTIONS.filter(q => q.cat === cat && (diff == null || q.d === diff))
-  return shuffle(pool).slice(0, SESSION_SIZE)
+  const fresh = shuffle(pool.filter(q => !seen[qid(q)]))
+  const done = shuffle(pool.filter(q => seen[qid(q)]))
+  return shuffle(fresh.concat(done).slice(0, Math.min(SESSION_SIZE, pool.length)))
 }
 
 /* 選択肢をシャッフルして正解インデックスを返す */
