@@ -76,8 +76,18 @@ function fullText(content: string): TextContainerProperty {
   })
 }
 
+/* 直近に描画したページ(バックグラウンド復帰時の再描画用) */
+let lastPage: Partial<RebuildPageContainer> | null = null
+
 async function rebuild(page: Partial<RebuildPageContainer>): Promise<void> {
+  lastPage = page
   await withTimeout(bridge.rebuildPageContainer(new RebuildPageContainer(page)))
+}
+
+/* フォアグラウンド復帰時: 最後のページをそのまま再送して画面を復元する */
+async function restoreLastPage(): Promise<void> {
+  if (!lastPage) return
+  await withTimeout(bridge.rebuildPageContainer(new RebuildPageContainer(lastPage)))
 }
 
 /* ---------- 画面: ホーム ---------- */
@@ -553,6 +563,12 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
         try { await handleTap() } finally { rendering = false }
         return
       }
+      if (type === 4) {                                      // フォアグラウンド復帰 → 画面を復元
+        if (rendering) return
+        rendering = true
+        try { await restoreLastPage() } finally { rendering = false }
+        return
+      }
       if (type === 5) { await flushSave(bridge); return }   // バックグラウンドへ
       if (type === 6 || type === 7) {                        // 終了
         await flushSave(bridge)
@@ -564,8 +580,9 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
 })
 
 /* ---------- 起動 ---------- */
+lastPage = homeContainers()
 const result = await withTimeout(
-  bridge.createStartUpPageContainer(new CreateStartUpPageContainer(homeContainers())),
+  bridge.createStartUpPageContainer(new CreateStartUpPageContainer(lastPage)),
 )
 console.log('[sake-quest-g2] startup:', result === 0 ? 'success' : 'failed(' + String(result) + ')')
 
