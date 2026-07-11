@@ -1,7 +1,21 @@
 # 酒クエスト G2
 
+<img src="icon-24.png" width="48" alt="酒クエスト アイコン" align="left">
+
 [酒クエスト](https://github.com/mh-mobile/sake_quest)（お酒の知識クイズ）の Even Realities G2 スマートグラス版。
 Even Hub アプリとして動作し、グラスのタッチパッドだけで遊べます。
+
+<br clear="left">
+
+## スクリーンショット
+
+グラス（576×288・モノクロ緑）の実表示です。
+
+| ホーム | 出題 | 正解・解説 |
+| --- | --- | --- |
+| ![ホーム](docs/img/1_home.png) | ![出題](docs/img/2_quiz.png) | ![正解・解説](docs/img/3_answer.png) |
+| **結果** | **まなぶ** | **用語集** |
+| ![結果](docs/img/4_result.png) | ![まなぶ](docs/img/5_lesson.png) | ![用語集](docs/img/6_gloss.png) |
 
 ## 機能
 
